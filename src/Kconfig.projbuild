@@ -1,0 +1,10 @@
+menu "Camera dashboard"
+config CAMERA_BOARD_P4C61
+    bool "Wireless-Tag WT9932P4C61-TINY board"
+    select CAMERA_WIFI
+    default n
+
+config CAMERA_WIFI
+    bool "Enable Wi-Fi using ESP-Hosted"
+    default n
+endmenu

@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14171b">
+<title>P4 Camera</title>
+<style>
+:root{color-scheme:dark;font:100% system-ui,sans-serif;color:#eeeff1;background:#14171b;
+  --panel:#1b1f24;--input:#15181d;--border:#343a42;--muted:#abb3bd;--accent:#d1f58a;--amber:#ffc782}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{max-width:88rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(2rem,4vw,3.25rem);line-height:1;letter-spacing:-.055em}
+h2{font-size:1.08rem;letter-spacing:-.025em}
+p,small{color:var(--muted);line-height:1.45}
+small{font-size:.81rem}
+a{color:var(--accent);text-underline-offset:.2em}
+button,input{font:inherit}
+button{min-height:2.65rem;border:1px solid var(--border);border-radius:.55rem;padding:.55rem .8rem;
+  background:#252a31;color:inherit;font-size:.88rem;font-weight:600;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.48;cursor:default}
+button.primary{background:var(--accent);color:#202919;border-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.top{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:1.1rem;
+  padding-bottom:1.45rem;margin-bottom:1.25rem;border-bottom:1px solid var(--border)}
+.device{margin-top:.4rem;font: .76rem ui-monospace,monospace}
+.connection,.readout{display:flex;align-items:center;gap:.5rem;font:.76rem ui-monospace,monospace;color:var(--muted)}
+.dot{width:.55rem;height:.55rem;border-radius:50%;background:var(--amber);flex:none}
+.dot[data-good=true]{background:var(--accent);box-shadow:0 0 .7rem #d1f58455}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(17.5rem,22rem);gap:1rem;align-items:start}
+.stack{display:grid;gap:1rem;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:.8rem;overflow:hidden}
+.card{padding:1rem;display:grid;gap:.8rem}
+.row,.panel-title,.actions{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.panel-title,.row{justify-content:space-between}
+.video-header,.video-footer{padding:.85rem 1rem}
+.video-header{border-bottom:1px solid var(--border)}
+.video-footer{display:grid;gap:.45rem;border-top:1px solid var(--border)}
+.view{min-height:15rem;aspect-ratio:16/10;position:relative;display:grid;place-items:center;overflow:hidden;background-color:#101216;
+  background-image:linear-gradient(#ffffff07 1px,transparent 1px),linear-gradient(90deg,#ffffff07 1px,transparent 1px);
+  background-size:2rem 2rem}
+.view:fullscreen{width:100%;height:100%;background:#08090b}
+.view img{width:100%;height:100%;position:absolute;object-fit:contain;background:#101216}
+.view p{text-align:center;padding:1rem;font:.85rem ui-monospace,monospace}
+.crosshair{display:block;width:2.2rem;height:2.2rem;margin:0 auto .85rem;background:
+  linear-gradient(var(--muted),var(--muted)) center/1px 100% no-repeat,
+  linear-gradient(var(--muted),var(--muted)) center/100% 1px no-repeat;opacity:.55}
+.mode-list{display:grid;gap:.4rem;margin:0;padding:0;border:0;min-inline-size:0}
+.mode-list label{display:flex;align-items:flex-start;gap:.65rem;background:var(--input);
+  border:1px solid var(--border);border-radius:.55rem;padding:.65rem;cursor:pointer}
+.mode-list label:has(input:checked){border-color:#8fa76a}
+.mode-list strong{display:block;font-size:.87rem;font-weight:620}
+.mode-list input{margin:.18rem 0 0;flex:none}
+.mode-list legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+input[type=radio],input[type=checkbox]{accent-color:var(--accent);width:1.05rem;height:1.05rem}
+input[type=color]{width:3.3rem;height:2rem;padding:.12rem;background:var(--input);border:1px solid var(--border);border-radius:.35rem}
+input[type=text],input[type=password]{width:100%;min-height:2.5rem;padding:.6rem;border:1px solid var(--border);
+  border-radius:.45rem;background:var(--input);color:inherit}
+.field{display:grid;gap:.35rem;font-size:.85rem}
+.inline{display:flex;justify-content:space-between;align-items:center;gap:.5rem;font-size:.88rem}
+.status{min-height:1.15rem}
+.status:empty{display:none}
+.gallery{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));
+  gap:.4rem;margin:0;padding:0;max-height:17rem;overflow:auto}
+.gallery a{display:block;background:var(--input);border:1px solid var(--border);border-radius:.45rem;
+  padding:.55rem .65rem;font:.8rem ui-monospace,monospace}
+@media(max-width:53rem){.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:29rem){.video-header,.video-footer,.card{padding:.78rem}.actions{gap:.4rem}.view{min-height:12rem}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>P4 Camera</h1>
+    <p id="device" class="device">Wireless-Tag ESP32-P4</p>
+  </div>
+  <div class="connection"><span id="network-dot" class="dot"></span><span id="connection" role="status">Connecting to dashboard</span></div>
+</header>
+<main class="layout">
+  <div class="stack">
+    <section class="panel" aria-labelledby="video-title">
+      <header class="panel-title video-header">
+        <h2 id="video-title">Live view</h2>
+        <div class="readout"><span id="camera-dot" class="dot"></span><span id="camera-status" role="status">Waiting for camera</span></div>
+      </header>
+      <div class="view" id="view">
+        <p id="preview-message"><span class="crosshair" aria-hidden="true"></span><span id="preview-text">Waiting for a camera frame</span></p>
+        <img id="preview" alt="Live camera video" hidden>
+      </div>
+      <div class="video-footer">
+        <div class="actions">
+          <button id="photo" class="primary" type="button" disabled>Download photo</button>
+          <button id="photo-sd" type="button" hidden disabled>Save to microSD</button>
+          <button id="record" type="button" disabled>Record video</button>
+          <button id="toggle" type="button">Pause</button>
+          <button id="fullscreen" type="button" hidden>Full screen</button>
+        </div>
+        <small id="photo-result" class="status" role="status"></small>
+        <small id="record-result" class="status" role="status"></small>
+      </div>
+    </section>
+    <section id="sd-panel" class="panel card" aria-labelledby="sd-title" hidden>
+      <div class="panel-title">
+        <h2 id="sd-title">microSD photos</h2>
+        <button id="sd-action" type="button">Refresh photos</button>
+      </div>
+      <small id="sd-state" role="status"></small>
+      <small id="gallery-state" class="status" role="status"></small>
+      <ul id="gallery" class="gallery"></ul>
+    </section>
+  </div>
+  <aside class="stack">
+    <form id="usb-form" class="panel card" aria-labelledby="usb-title" hidden>
+      <div class="panel-title"><h2 id="usb-title">HUSB port</h2><span id="usb-state" class="readout" role="status"></span></div>
+      <fieldset class="mode-list" id="usb-modes">
+        <legend>USB role</legend>
+        <label><input type="radio" name="mode" value="webcam" checked><span><strong>PC webcam</strong><small>Send the CSI camera to your computer.</small></span></label>
+        <label><input type="radio" name="mode" value="host"><span><strong>USB camera input</strong><small>View a USB MJPEG webcam here.</small></span></label>
+        <label><input type="radio" name="mode" value="storage"><span><strong>PC card reader</strong><small>Open the microSD card as a drive.</small></span></label>
+      </fieldset>
+      <small id="usb-hint"></small>
+      <button id="usb-apply" type="submit" disabled>Apply and restart</button>
+      <small id="usb-result" class="status" role="status"></small>
+    </form>
+    <form id="flash-form" class="panel card" aria-labelledby="flash-title">
+      <h2 id="flash-title">Camera light</h2>
+      <label class="inline">Use LED for photos and recordings <input id="flash" type="checkbox" disabled></label>
+      <label class="inline">Flash color <input id="color" type="color" value="#ffffff" disabled></label>
+      <button id="save" type="submit" disabled>Save flash settings</button>
+      <small id="flash-result" class="status" role="status"></small>
+    </form>
+    <form id="wifi-form" class="panel card" aria-labelledby="wifi-title">
+      <div class="panel-title"><h2 id="wifi-title">Wi-Fi</h2><a id="lan" class="readout" hidden></a></div>
+      <small id="wifi-state" role="status">Checking Wi-Fi</small>
+      <label class="field">Network name <input id="ssid" type="text" maxlength="32" required autocomplete="off"></label>
+      <label class="field">Password <input id="password" type="password" maxlength="64" autocomplete="new-password"></label>
+      <button id="join" type="submit">Connect</button>
+      <small id="wifi-result" class="status" role="status"></small>
+    </form>
+  </aside>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const preview = el('preview');
+const stream = new URL('/stream', location.href);
+stream.port = '81';
+const modes = {webcam:'PC webcam', host:'USB camera input', storage:'PC card reader'};
+let state, online = false, streaming = true, flashLoaded = false, takingPhoto = false;
+let retryAt = 0, pendingMode = '', requestedAt = 0, galleryLoading = false;
+let recording;
+
+function updatePreview() {
+  if (recording) return;
+  if (online && state.camera && streaming && !pendingMode) {
+    if (!preview.hasAttribute('src') && Date.now() >= retryAt) {
+      stream.searchParams.set('t', Date.now());
+      preview.src = stream.href;
+      el('preview-text').textContent = 'Opening live view';
+    }
+  } else {
+    preview.removeAttribute('src');
+    preview.hidden = true;
+    el('preview-message').hidden = false;
+    el('preview-text').textContent = pendingMode ? 'Restarting the board' :
+      !online ? 'Dashboard disconnected' : !streaming ? 'Live view paused' :
+      state.usb === 'host' ? 'Connect an MJPEG webcam to HUSB' : 'Waiting for the CSI camera';
+  }
+}
+
+preview.onload = () => {
+  if (!preview.hasAttribute('src')) return;
+  preview.hidden = false;
+  el('preview-message').hidden = true;
+};
+preview.onerror = () => {
+  if (recording || !preview.hasAttribute('src')) return;
+  preview.hidden = true;
+  preview.removeAttribute('src');
+  retryAt = Date.now() + 1500;
+  el('preview-message').hidden = false;
+  el('preview-text').textContent = 'Reconnecting to live view';
+};
+el('toggle').onclick = () => {
+  streaming = !streaming;
+  el('toggle').textContent = streaming ? 'Pause' : 'Resume';
+  updatePreview();
+};
+if (document.fullscreenEnabled) {
+  el('fullscreen').hidden = false;
+  el('fullscreen').onclick = () => el('view').requestFullscreen().catch(() => {
+    el('photo-result').textContent = 'Full screen is unavailable.';
+  });
+}
+
+async function request(path, data) {
+  const options = {cache:'no-store', signal:AbortSignal.timeout(12000)};
+  if (data !== undefined) {
+    options.method = 'POST';
+    options.headers = {'Content-Type':'application/json','X-Camera-Request':'1'};
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch(path, options);
+  if (!response.ok) throw new Error(await response.text());
+  return response;
+}
+
+async function loadGallery() {
+  if (!online || !state.sdLocal || galleryLoading) return;
+  galleryLoading = true;
+  el('sd-action').disabled = true;
+  try {
+    const response = await request('/api/sd/photos');
+    const result = await response.json();
+    const items = result.photos.map(name => {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = '/api/sd/photo?name=' + encodeURIComponent(name);
+      link.textContent = name;
+      item.append(link);
+      return item;
+    });
+    if (!state.sdLocal) return;
+    el('gallery').replaceChildren(...items);
+    el('gallery-state').textContent = !items.length ? 'No photos saved.' : result.more ?
+      'Showing 100 photos. Open PC card reader mode for the complete folder.' : '';
+  } catch (error) {
+    el('gallery-state').textContent = error.message;
+  } finally {
+    galleryLoading = false;
+    updateControls();
+  }
+}
+
+function updateControls() {
+  const capture = online && state.camera && !takingPhoto && !pendingMode;
+  el('photo').disabled = !capture;
+  el('photo-sd').disabled = !capture || !state.sdLocal;
+  el('record').disabled = recording ? recording.controller.signal.aborted : !capture || state.usb === 'host';
+  el('record').textContent = recording ? 'Stop and download' : 'Record video';
+  el('toggle').disabled = !!recording;
+  el('usb-modes').disabled = !online || !!pendingMode;
+  el('usb-apply').disabled = !online || !!pendingMode || !!state.sdBusy || !!recording;
+  el('sd-action').disabled = !online || galleryLoading || !!pendingMode || state.usb === 'storage';
+}
+
+function renderBoard(old) {
+  if (!state.usb) return;
+  el('device').textContent = 'Wireless-Tag WT9932P4C61-TINY';
+  for (const id of ['usb-form', 'sd-panel', 'photo-sd']) el(id).hidden = false;
+  if (!old?.usb || old.usb !== state.usb) {
+    el('usb-form').elements.mode.value = state.usb;
+  }
+  el('usb-state').textContent = state.usbReady ? modes[state.usb] : 'Startup failed';
+  const capacity = state.sdMiB ? (state.sdMiB / 1024).toFixed(1) + ' GiB · ' : '';
+  el('sd-state').textContent = capacity + (state.usb === 'storage' ?
+    (state.sdEjected ? 'Ejected by computer' : state.sdBusy ? 'In use by computer' :
+      state.sdCard ? 'Ready for computer' : 'No card detected') :
+    state.sdLocal ? 'Mounted on the board' : 'Card unavailable');
+  el('sd-action').hidden = state.usb === 'storage';
+  el('sd-action').textContent = state.sdLocal ? 'Refresh photos' : 'Mount card';
+  el('flash-form').hidden = state.usb === 'host';
+  if (!state.sdLocal) {
+    el('gallery').replaceChildren();
+    el('gallery-state').textContent = '';
+  } else if (!old?.sdLocal) {
+    loadGallery();
+  }
+  updateHint();
+}
+
+function updateHint() {
+  if (!state?.usb) return;
+  const next = el('usb-form').elements.mode.value;
+  el('usb-hint').textContent = state.sdBusy ? 'Eject the drive on your computer before changing mode.' :
+    next === 'host' ? 'Disconnect the PC from HUSB before switching. Use a USB host adapter for the camera.' :
+    next === 'storage' ? 'Insert the card before restarting. Connect HUSB to the computer and eject the drive before switching modes.' :
+    'Connect HUSB to your computer and select P4 CSI Camera.';
+}
+
+async function refresh() {
+  try {
+    const response = await fetch('/api/status', {cache:'no-store', signal:AbortSignal.timeout(4500)});
+    if (!response.ok) throw new Error('Status unavailable');
+    const old = state;
+    state = await response.json();
+    online = true;
+    if (pendingMode && Date.now() - requestedAt > 3500 && state.usb === pendingMode) {
+      pendingMode = '';
+      el('usb-result').textContent = state.usbReady ? 'USB mode active.' : 'USB mode selected. Startup failed.';
+    }
+    el('connection').textContent = state.connected ? state.ip : state.setup ? 'Wi-Fi setup' : 'Dashboard online';
+    el('network-dot').dataset.good = true;
+    el('camera-dot').dataset.good = state.camera;
+    el('camera-status').textContent = state.camera ? state.width + ' × ' + state.height + ' · MJPEG' : 'No camera frame';
+    if (!flashLoaded && state.led) {
+      el('flash').checked = state.flash;
+      el('color').value = state.color;
+      for (const id of ['flash','color','save']) el(id).disabled = false;
+      flashLoaded = true;
+    }
+    if (!state.led) el('flash-result').textContent = 'Onboard LED unavailable.';
+    el('wifi-state').textContent = state.message;
+    const lan = el('lan');
+    lan.hidden = !state.connected || !state.ip || location.hostname === state.ip;
+    if (!lan.hidden) {
+      lan.href = 'http://' + state.ip + '/';
+      lan.textContent = state.ip;
+    }
+    renderBoard(old);
+  } catch {
+    online = false;
+    el('network-dot').dataset.good = false;
+    el('camera-dot').dataset.good = false;
+    el('connection').textContent = pendingMode ? 'Waiting for the board' : 'Dashboard disconnected';
+    el('camera-status').textContent = 'Offline';
+  }
+  updateControls();
+  updatePreview();
+  setTimeout(refresh, 1600);
+}
+
+function download(blob, name, extension) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '.' + extension;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+async function* readRecording(reader) {
+  let pending = new Uint8Array(0);
+  async function readBytes(result) {
+    let offset = 0;
+    while (offset < result.length) {
+      if (!pending.length) {
+        const {value, done} = await reader.read();
+        if (done) {
+          if (offset) throw new Error('The camera sent an incomplete frame.');
+          return false;
+        }
+        pending = value;
+      }
+      const count = Math.min(result.length - offset, pending.length);
+      result.set(pending.subarray(0, count), offset);
+      pending = pending.subarray(count);
+      offset += count;
+    }
+    return true;
+  }
+
+  const header = new Uint8Array(8);
+  const fields = new DataView(header.buffer);
+  let lastTime = -1;
+  while (await readBytes(header)) {
+    const size = fields.getUint32(0, true);
+    const time = fields.getUint32(4, true);
+    if (size < 4 || size > 768 * 1024 || time <= lastTime || time >= 60000) {
+      throw new Error('The camera sent an invalid frame.');
+    }
+    const jpeg = new Uint8Array(size);
+    if (!await readBytes(jpeg)) throw new Error('The camera sent an incomplete frame.');
+    lastTime = time;
+    yield {time, jpeg};
+  }
+}
+
+function mjpegAvi(frames, width, height) {
+  const frameMs = 90;
+  const samples = [];
+  for (const frame of frames) {
+    const index = Math.round((frame.time - frames[0].time) / frameMs);
+    while (samples.length < index) samples.push(samples.at(-1));
+    samples[index] = frame.jpeg;
+  }
+
+  // AVI 1.0 with one MJPEG stream. Frame data is copied into the file without re-encoding.
+  const header = new DataView(new ArrayBuffer(224));
+  const index = new DataView(new ArrayBuffer(8 + 16 * samples.length));
+  const encoder = new TextEncoder();
+  function write(view, offset, ...fields) {
+    for (const field of fields) {
+      if (typeof field === 'string') {
+        new Uint8Array(view.buffer, offset, 4).set(encoder.encode(field));
+      } else {
+        view.setUint32(offset, field, true);
+      }
+      offset += 4;
+    }
+  }
+
+  let moviSize = 4, largest = 0;
+  const parts = [header.buffer];
+  write(index, 0, 'idx1', index.byteLength - 8);
+  samples.forEach((jpeg, i) => {
+    const chunk = new DataView(new ArrayBuffer(8));
+    write(chunk, 0, '00dc', jpeg.length);
+    write(index, 8 + i * 16, '00dc', 0x10, moviSize, jpeg.length);
+    parts.push(chunk.buffer, jpeg);
+    if (jpeg.length % 2) parts.push(new Uint8Array(1));
+    moviSize += 8 + jpeg.length + jpeg.length % 2;
+    largest = Math.max(largest, jpeg.length);
+  });
+  const count = samples.length;
+  write(header, 0, 'RIFF', header.byteLength - 12 + moviSize + index.byteLength, 'AVI ',
+    'LIST', 192, 'hdrl', 'avih', 56, frameMs * 1000, 0, 0, 0x10, count, 0, 1, largest, width, height);
+  write(header, 88, 'LIST', 116, 'strl', 'strh', 56, 'vids', 'MJPG', 0, 0, 0,
+    frameMs, 1000, 0, count, largest, 0xffffffff, 0);
+  header.setUint16(160, width, true);
+  header.setUint16(162, height, true);
+  write(header, 164, 'strf', 40, 40, width, height, 1 | (24 << 16), 'MJPG', largest);
+  write(header, 212, 'LIST', moviSize, 'movi');
+  parts.push(index.buffer);
+  return new Blob(parts, {type:'video/x-msvideo'});
+}
+
+async function recordVideo() {
+  const status = el('record-result');
+  const controller = new AbortController();
+  const {width, height} = state;
+  const frames = [];
+  let bytes = 0, imageUrl, problem = '';
+  recording = {controller};
+  preview.removeAttribute('src');
+  preview.hidden = true;
+  el('preview-message').hidden = false;
+  el('preview-text').textContent = 'Starting recording';
+  status.textContent = 'Starting recording…';
+  updateControls();
+
+  try {
+    const url = new URL('/record', stream);
+    const response = await fetch(url, {method:'POST', signal:controller.signal});
+    if (!response.ok) throw new Error(await response.text());
+    const reader = response.body.getReader();
+    for await (const frame of readRecording(reader)) {
+      if (bytes + frame.jpeg.length > 64 * 1024 * 1024) break;
+      frames.push(frame);
+      bytes += frame.jpeg.length;
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+      imageUrl = URL.createObjectURL(new Blob([frame.jpeg], {type:'image/jpeg'}));
+      preview.src = imageUrl;
+      status.textContent = 'Recording · ' + Math.floor(frame.time / 1000) + ' s';
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) problem = error.message;
+  } finally {
+    controller.abort();
+    preview.removeAttribute('src');
+    preview.hidden = true;
+    el('preview-message').hidden = false;
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    recording = undefined;
+    updateControls();
+    updatePreview();
+  }
+  if (!frames.length) {
+    status.textContent = problem || 'No video frames were recorded.';
+    return;
+  }
+  try {
+    download(mjpegAvi(frames, width, height), 'p4-video', 'avi');
+    status.textContent = problem ? 'Recording interrupted. Downloaded the frames received.' : 'Video downloaded.';
+  } catch (error) {
+    status.textContent = 'Could not save the video. ' + error.message;
+  }
+}
+
+el('record').onclick = () => {
+  if (recording) {
+    recording.controller.abort();
+    updateControls();
+  } else {
+    recordVideo();
+  }
+};
+addEventListener('pagehide', () => recording?.controller.abort());
+
+async function capture(save) {
+  takingPhoto = true;
+  updateControls();
+  el('photo-result').textContent = 'Taking photo…';
+  try {
+    const response = await request('/api/photo', {save});
+    if (save) {
+      el('photo-result').textContent = 'Saved ' + await response.text();
+      loadGallery();
+    } else {
+      download(await response.blob(), 'p4-photo', 'jpg');
+      el('photo-result').textContent = 'Photo downloaded.';
+    }
+  } catch (error) {
+    el('photo-result').textContent = error.message;
+  } finally {
+    takingPhoto = false;
+    updateControls();
+  }
+}
+el('photo').onclick = () => capture(false);
+el('photo-sd').onclick = () => capture(true);
+el('sd-action').onclick = async () => {
+  if (state.sdLocal) {
+    loadGallery();
+    return;
+  }
+  el('sd-action').disabled = true;
+  try {
+    const response = await request('/api/sd/mount', {});
+    el('sd-state').textContent = await response.text();
+  } catch (error) {
+    el('sd-state').textContent = error.message;
+  } finally {
+    updateControls();
+  }
+};
+el('usb-modes').onchange = updateHint;
+el('usb-form').onsubmit = async event => {
+  event.preventDefault();
+  pendingMode = el('usb-form').elements.mode.value;
+  requestedAt = Date.now();
+  updateControls();
+  updatePreview();
+  try {
+    const response = await request('/api/usb', {mode:pendingMode});
+    el('usb-result').textContent = await response.text();
+  } catch (error) {
+    pendingMode = '';
+    el('usb-result').textContent = error.message;
+    updateControls();
+    updatePreview();
+  }
+};
+el('flash-form').onsubmit = async event => {
+  event.preventDefault();
+  el('save').disabled = true;
+  try {
+    const response = await request('/api/flash', {enabled:el('flash').checked, color:el('color').value});
+    el('flash-result').textContent = await response.text();
+  } catch (error) {
+    el('flash-result').textContent = error.message;
+  } finally {
+    el('save').disabled = false;
+  }
+};
+el('wifi-form').onsubmit = async event => {
+  event.preventDefault();
+  el('join').disabled = true;
+  try {
+    const response = await request('/api/wifi', {ssid:el('ssid').value, password:el('password').value});
+    el('wifi-result').textContent = await response.text();
+    el('password').value = '';
+  } catch (error) {
+    el('wifi-result').textContent = error.message;
+  } finally {
+    el('join').disabled = false;
+  }
+};
+refresh();
+</script>
+</body>
+</html>
