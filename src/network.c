@@ -14,6 +14,11 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "sdkconfig.h"
+
+#ifdef CONFIG_CAMERA_BOARD_P4C61
+#include "esp_hosted.h"
+#endif
 
 #define GOT_IP BIT0
 #define LOST_LINK BIT1
@@ -171,6 +176,11 @@ esp_err_t network_start(void)
                                                   handle_network_event, NULL), TAG, "Wi-Fi events");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
                                                   handle_network_event, NULL), TAG, "IP events");
+#ifdef CONFIG_CAMERA_BOARD_P4C61
+    // The startup path mounts J11 before either core can use the C61 slot.
+    ESP_RETURN_ON_FALSE(esp_hosted_init() == 0, ESP_FAIL, TAG, "ESP-Hosted init");
+    ESP_RETURN_ON_FALSE(esp_hosted_connect_to_slave() == 0, ESP_FAIL, TAG, "C61 SDIO connection");
+#endif
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&init), TAG, "ESP-Hosted radio init");
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "Wi-Fi storage");

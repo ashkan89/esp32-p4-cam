@@ -4,7 +4,7 @@ PlatformIO firmware for the Wireless-Tag WT9932P4-TINY and an OV5647 MIPI CSI ca
 
 ## WT9932P4C61-TINY
 
-This board uses the `wt9932p4c61-tiny` environment for its ESP32-P4 rev 3.x and onboard ESP32-C61 radio. The P4 talks to the C61 over four-bit SDIO (slot 1). The card slot is wired for four-bit SD, and the firmware uses SDSPI on GPIO43/44/39/42 so it can operate alongside Hosted Wi-Fi, following the vendor's ESP-IDF BSP. The CSI camera profile is OV5647. Check the FPC power and ground pin positions before attaching the camera. [Board pinout](https://wiki.wireless-tag.com/docs/en/WT9932P4C61-TINY/board_features.html) · [Wireless-Tag ESP-IDF BSP](https://github.com/Wireless-TAG-Maker/WT_BSP/blob/main/components/wt_bsp/boards/WT9932P4C61-TINY/board.c)
+This board uses the `wt9932p4c61-tiny` environment for its ESP32-P4 rev 3.x and onboard ESP32-C61 radio. The J11 microSD uses four-bit SDMMC on slot 0, with CLK/CMD on GPIO43/44 and DAT0–3 on GPIO39–42. The firmware power-cycles the socket through LDO4 at startup, then mounts at up to 40 MHz with a 20 MHz retry. Multi-block writes end with an explicit stop command before the shared controller switches slots. ESP-Hosted starts after the card probe and uses a separate four-bit 40 MHz SDIO link to the C61 on slot 1. The CSI camera profile is OV5647. Check the FPC power and ground pin positions before attaching the camera. [Board pinout](https://wiki.wireless-tag.com/docs/en/WT9932P4C61-TINY/board_features.html) · [Wireless-Tag SDMMC benchmark](https://github.com/Wireless-TAG-Maker/WT_BSP/blob/main/examples/benchmark/sdmmc/README.md)
 
 1. Connect **FUSB** for upload and serial logs. If the port fails to appear, hold **BOOT**, press and release **RESET**, then release **BOOT**.
 
